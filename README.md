@@ -48,6 +48,7 @@ Find the public API key in the iubenda dashboard under your site → **Consent D
 * Customizable body text (HTML allowed), button labels, colors, logo, and cookie duration.
 * Three layouts: panel, small card, and corner pill.
 * Consent is recorded to iubenda's Consent Database over REST — no iubenda front-end script required.
+* Sends each visitor's choice to **Google Consent Mode v2** and **Microsoft Clarity** (Consent API v2), denied by default until they choose. Listen for choices with `document.addEventListener('lookit_cc_consent', e => e.detail)`.
 * Keyboard accessible (Escape rejects) and usable on small screens.
 * Admin preview so you can check the popup without clearing your own consent cookie.
 
