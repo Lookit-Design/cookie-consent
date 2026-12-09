@@ -1,0 +1,100 @@
+<?php
+/**
+ * Consent signals (Google Consent Mode v2 + Microsoft Clarity).
+ *
+ * @package Lookit_Cookie_Consent
+ */
+
+class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
+
+	public function tear_down() {
+		delete_option( 'lookit_cc_options' );
+		parent::tear_down();
+	}
+
+	private function render_head_script() {
+		ob_start();
+		lookit_cc_consent_default_script();
+		return ob_get_clean();
+	}
+
+	public function test_signals_are_on_by_default() {
+		$opts = lookit_cc_get_options();
+		$this->assertSame( 1, $opts['send_google_consent'] );
+		$this->assertSame( 1, $opts['send_clarity_consent'] );
+		$this->assertSame( '', $opts['clarity_source'] );
+	}
+
+	public function test_default_script_runs_early_in_head() {
+		$this->assertSame( 1, has_action( 'wp_head', 'lookit_cc_consent_default_script' ) );
+	}
+
+	public function test_default_script_prints_denied_default_and_clarity_call() {
+		$html = $this->render_head_script();
+		$this->assertStringContainsString( 'id="lookit-cc-consent-default"', $html );
+		$this->assertStringContainsString( "'consent', 'default'", $html );
+		$this->assertStringContainsString( "'consentv2'", $html );
+		$this->assertStringContainsString( 'wait_for_update', $html );
+	}
+
+	public function test_no_script_when_both_signals_disabled() {
+		update_option(
+			'lookit_cc_options',
+			array(
+				'send_google_consent'  => 0,
+				'send_clarity_consent' => 0,
+			)
+		);
+		$this->assertSame( '', $this->render_head_script() );
+	}
+
+	public function test_no_script_when_popup_disabled() {
+		update_option( 'lookit_cc_options', array( 'enabled' => 0 ) );
+		$this->assertSame( '', $this->render_head_script() );
+	}
+
+	public function test_config_reflects_settings() {
+		update_option(
+			'lookit_cc_options',
+			array(
+				'send_google_consent'  => 0,
+				'send_clarity_consent' => 1,
+				'clarity_source'       => 'abc-123',
+			)
+		);
+		$html = $this->render_head_script();
+		$this->assertStringContainsString( '"gcm":false', $html );
+		$this->assertStringContainsString( '"clarity":true', $html );
+		$this->assertStringContainsString( '"source":"abc-123"', $html );
+	}
+
+	public function test_sanitize_signal_checkboxes() {
+		$on  = lookit_cc_sanitize(
+			array(
+				'send_google_consent'  => '1',
+				'send_clarity_consent' => '1',
+			)
+		);
+		$off = lookit_cc_sanitize( array() );
+		$this->assertSame( 1, $on['send_google_consent'] );
+		$this->assertSame( 1, $on['send_clarity_consent'] );
+		$this->assertSame( 0, $off['send_google_consent'] );
+		$this->assertSame( 0, $off['send_clarity_consent'] );
+	}
+
+	public function test_sanitize_clarity_source_strips_unsafe_characters() {
+		$result = lookit_cc_sanitize( array( 'clarity_source' => '<script>abc_1-2"</script>' ) );
+		$this->assertSame( 'abc_1-2', $result['clarity_source'] );
+		$this->assertSame( 64, strlen( lookit_cc_sanitize_clarity_source( str_repeat( 'a', 100 ) ) ) );
+	}
+
+	public function test_settings_page_shows_consent_signals_section() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		ob_start();
+		lookit_cc_settings_page();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'name="lookit_cc_options[send_google_consent]"', $html );
+		$this->assertStringContainsString( 'name="lookit_cc_options[send_clarity_consent]"', $html );
+		$this->assertStringContainsString( 'name="lookit_cc_options[clarity_source]"', $html );
+	}
+}

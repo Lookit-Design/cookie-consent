@@ -4,7 +4,7 @@ Tags: cookie, consent, iubenda, gdpr, ccpa
 Requires at least: 5.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 3.2.2
+Stable tag: 3.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,6 +22,7 @@ Features:
 * Optional logo image
 * Configurable cookie duration
 * Records consent to the iubenda Consent Database
+* Sends each visitor's choice to Google Consent Mode v2 and Microsoft Clarity (Consent API v2), with a denied-by-default state before any tag loads
 * Keyboard accessible (Escape = reject)
 * Mobile responsive
 * Admin preview button
@@ -44,6 +45,14 @@ This plugin connects to the iubenda Consent Database API (https://www.iubenda.co
 4. Add your iubenda public API key in the settings to enable consent recording
 
 == Changelog ==
+
+= 3.3.0 =
+* New "Consent signals" settings (both on by default): send Google Consent Mode v2 and Microsoft Clarity Consent API v2 signals.
+* Prints a denied-by-default consent state early in the page head (or the visitor's saved choice for returning visitors), before analytics and ad tags load.
+* Every choice (Accept all, Reject all, Save and continue, Escape, or a later change) updates Google and Clarity. Changing from granted to denied withdraws consent.
+* Fires a "lookit_cc_consent" DOM event on document with the visitor's choice, for other scripts to listen to.
+* Optional Clarity CMP source ID field.
+* The settings screen now shows the current plugin version.
 
 = 3.2.2 =
 * Set the Secure flag on the consent cookie over HTTPS, and require manage_options before rendering the settings screen.
