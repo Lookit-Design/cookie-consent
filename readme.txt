@@ -2,7 +2,7 @@
 Contributors: lookitdesign
 Tags: cookie, consent, iubenda, gdpr, ccpa
 Requires at least: 5.9
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 3.3.0
 License: GPLv2 or later
@@ -56,6 +56,7 @@ This plugin connects to the iubenda Consent Database API (https://www.iubenda.co
 * Settings descriptions note that each signal is safe to leave on: it has no effect on a site that does not use that tool.
 * Matomo cookie consent (on by default): Matomo tracks without cookies until the visitor allows measurement, then remembers consent for the plugin's cookie duration; withdrawing consent removes Matomo's cookies.
 * The settings screen now shows the current plugin version.
+* Tested up to WordPress 7.2.
 
 = 3.2.2 =
 * Set the Secure flag on the consent cookie over HTTPS, and require manage_options before rendering the settings screen.

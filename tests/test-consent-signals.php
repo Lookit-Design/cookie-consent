@@ -127,8 +127,10 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 	}
 
 	public function test_sanitize_clarity_source_strips_unsafe_characters() {
-		$result = lookit_cc_sanitize( array( 'clarity_source' => '<script>abc_1-2"</script>' ) );
+		$result = lookit_cc_sanitize( array( 'clarity_source' => 'abc_1-2 "!<em>' ) );
 		$this->assertSame( 'abc_1-2', $result['clarity_source'] );
+		// sanitize_text_field() drops script blocks together with their contents.
+		$this->assertSame( '', lookit_cc_sanitize_clarity_source( '<script>abc_1-2</script>' ) );
 		$this->assertSame( 64, strlen( lookit_cc_sanitize_clarity_source( str_repeat( 'a', 100 ) ) ) );
 	}
 
