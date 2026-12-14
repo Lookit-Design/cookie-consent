@@ -1,6 +1,6 @@
 <?php
 /**
- * Consent signals (Google Consent Mode v2 + Microsoft Clarity).
+ * Consent signals (Google Consent Mode v2, Microsoft Clarity and Matomo).
  *
  * @package Lookit_Cookie_Consent
  */
@@ -112,6 +112,18 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 		$off = lookit_cc_sanitize( array() );
 		$this->assertSame( 1, $on['send_matomo_consent'] );
 		$this->assertSame( 0, $off['send_matomo_consent'] );
+	}
+
+	public function test_popup_saves_choice_before_recording_and_retries() {
+		ob_start();
+		lookit_cc_output();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( "PENDING_KEY = 'lookit_cc_pending'", $html );
+		$this->assertStringContainsString( 'retryPendingRecord()', $html );
+		$this->assertLessThan(
+			strpos( $html, 'sendRecord(accepted, preferences, 0)' ),
+			strpos( $html, "setCookie(COOKIE_NAME, accepted ? 'accepted' : 'rejected', DURATION)" )
+		);
 	}
 
 	public function test_sanitize_clarity_source_strips_unsafe_characters() {

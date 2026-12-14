@@ -22,7 +22,7 @@ Features:
 * Optional logo image
 * Configurable cookie duration
 * Records consent to the iubenda Consent Database
-* Sends each visitor's choice to Google Consent Mode v2 and Microsoft Clarity (Consent API v2), with a denied-by-default state before any tag loads
+* Sends each visitor's choice to Google Consent Mode v2, Microsoft Clarity (Consent API v2) and Matomo (cookie consent), with a denied-by-default state before any tag loads
 * Keyboard accessible (Escape = reject)
 * Mobile responsive
 * Admin preview button
@@ -47,11 +47,14 @@ This plugin connects to the iubenda Consent Database API (https://www.iubenda.co
 == Changelog ==
 
 = 3.3.0 =
-* New "Consent signals" settings (both on by default): send Google Consent Mode v2 and Microsoft Clarity Consent API v2 signals.
+* New "Consent signals" settings (all on by default): send Google Consent Mode v2, Microsoft Clarity Consent API v2 and Matomo cookie consent signals.
 * Prints a denied-by-default consent state early in the page head (or the visitor's saved choice for returning visitors), before analytics and ad tags load.
-* Every choice (Accept all, Reject all, Save and continue, Escape, or a later change) updates Google and Clarity. Changing from granted to denied withdraws consent.
+* Every choice (Accept all, Reject all, Save and continue, Escape, or a later change) updates Google, Clarity and Matomo. Changing from granted to denied withdraws consent.
 * Fires a "lookit_cc_consent" DOM event on document with the visitor's choice, for other scripts to listen to.
 * Optional Clarity CMP source ID field.
+* The visitor's choice is saved and applied immediately, then recorded to the iubenda Consent Database in the background. A record that fails is retried on the next page load (up to 3 times), so a failed call no longer brings the popup back or switches tracking tools back to no consent.
+* Settings descriptions note that each signal is safe to leave on: it has no effect on a site that does not use that tool.
+* Matomo cookie consent (on by default): Matomo tracks without cookies until the visitor allows measurement, then remembers consent for the plugin's cookie duration; withdrawing consent removes Matomo's cookies.
 * The settings screen now shows the current plugin version.
 
 = 3.2.2 =
