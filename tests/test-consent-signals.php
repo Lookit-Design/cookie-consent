@@ -134,6 +134,14 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 		$this->assertSame( 64, strlen( lookit_cc_sanitize_clarity_source( str_repeat( 'a', 100 ) ) ) );
 	}
 
+	public function test_wp_rocket_rucss_keeps_inline_styles() {
+		$this->assertSame( 10, has_filter( 'rocket_rucss_inline_atts_exclusions', 'lookit_cc_rucss_keep_inline_styles' ) );
+		$result = apply_filters( 'rocket_rucss_inline_atts_exclusions', array( 'other' ) );
+		$this->assertContains( 'other', $result );
+		$this->assertContains( 'lookit-cc-critical', $result );
+		$this->assertContains( 'lookit-cc-styles', $result );
+	}
+
 	public function test_settings_page_shows_consent_signals_section() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		ob_start();
