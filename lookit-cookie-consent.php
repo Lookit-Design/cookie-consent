@@ -19,6 +19,22 @@ define( 'LOOKIT_CC_VERSION', '3.3.0' );
 define( 'LOOKIT_CC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LOOKIT_CC_URL', plugin_dir_url( __FILE__ ) );
 
+/*
+ * ── WP Rocket compatibility (from v3.2.3) ─────────────────────────
+ * WP Rocket's "Remove Unused CSS" empties inline <style> blocks (it keeps
+ * the empty <style> tag for compatibility but deletes the content). That
+ * strips this plugin's popup CSS and leaves the popup rendering unstyled
+ * in the page footer. This filter tells RUCSS to preserve our two inline
+ * style blocks by their id attribute, so positioning + appearance survive.
+ * No-op when WP Rocket is not installed.
+ */
+add_filter( 'rocket_rucss_inline_atts_exclusions', 'lookit_cc_rucss_keep_inline_styles' );
+function lookit_cc_rucss_keep_inline_styles( $exclusions ) {
+	$exclusions[] = 'lookit-cc-critical';
+	$exclusions[] = 'lookit-cc-styles';
+	return $exclusions;
+}
+
 add_action(
 	'admin_menu',
 	function () {
