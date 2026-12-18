@@ -3,7 +3,7 @@
  * Plugin Name: Lookit Cookie Consent
  * Plugin URI:  https://lookitai.com
  * Description: Custom cookie consent popup for any site. Records consent directly to iubenda's Consent Database REST API — no iubenda frontend banner needed. Fully configurable from WordPress admin.
- * Version:     3.2.2
+ * Version:     3.3.0
  * Author:      Lookit AI
  * License:     GPL-2.0+
  * Requires at least: 5.9
@@ -15,9 +15,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LOOKIT_CC_VERSION', '3.2.2' );
+define( 'LOOKIT_CC_VERSION', '3.3.0' );
 define( 'LOOKIT_CC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LOOKIT_CC_URL', plugin_dir_url( __FILE__ ) );
+
+/*
+ * ── WP Rocket compatibility (from v3.2.3) ─────────────────────────
+ * WP Rocket's "Remove Unused CSS" empties inline <style> blocks (it keeps
+ * the empty <style> tag for compatibility but deletes the content). That
+ * strips this plugin's popup CSS and leaves the popup rendering unstyled
+ * in the page footer. This filter tells RUCSS to preserve our two inline
+ * style blocks by their id attribute, so positioning + appearance survive.
+ * No-op when WP Rocket is not installed.
+ */
+add_filter( 'rocket_rucss_inline_atts_exclusions', 'lookit_cc_rucss_keep_inline_styles' );
+function lookit_cc_rucss_keep_inline_styles( $exclusions ) {
+	$exclusions[] = 'lookit-cc-critical';
+	$exclusions[] = 'lookit-cc-styles';
+	return $exclusions;
+}
 
 add_action(
 	'admin_menu',
@@ -64,25 +80,51 @@ function lookit_cc_sanitize( $input ) {
 	}
 	// v2.5.0: cookie policy ID (for legal_notices reference)
 	$clean['iubenda_policy_id'] = sanitize_text_field( $input['iubenda_policy_id'] ?? '' );
+	// v3.3.0: consent signals sent to Google Consent Mode v2, Microsoft Clarity and Matomo.
+	// A missing checkbox means "unchecked" only when the settings form was submitted.
+	// Other saves (e.g. the autoload migration re-adding options saved by an older
+	// version) keep the stored value, or the default (on) if it was never saved.
+	$from_form = ! empty( $input['signals_form'] );
+	foreach ( array( 'send_google_consent', 'send_clarity_consent', 'send_matomo_consent' ) as $signal_key ) {
+		if ( $from_form || isset( $input[ $signal_key ] ) ) {
+			$clean[ $signal_key ] = ! empty( $input[ $signal_key ] ) ? 1 : 0;
+		} else {
+			$clean[ $signal_key ] = 1;
+		}
+	}
+	$clean['clarity_source'] = lookit_cc_sanitize_clarity_source( $input['clarity_source'] ?? '' );
 	return $clean;
+}
+
+/**
+ * Clarity CMP source IDs are short identifiers issued by Microsoft.
+ * Keep only letters, digits, dashes and underscores (max 64 chars).
+ */
+function lookit_cc_sanitize_clarity_source( $value ) {
+	$value = preg_replace( '/[^A-Za-z0-9_-]/', '', sanitize_text_field( (string) $value ) );
+	return substr( (string) $value, 0, 64 );
 }
 
 function lookit_cc_get_options() {
 	$defaults = array(
-		'enabled'            => 1,
-		'display_style'      => 'panel',
-		'body_text'          => '',
-		'accept_label'       => 'Accept all',
-		'reject_label'       => 'Reject all',
-		'learn_more_label'   => 'Learn More',
-		'position'           => 'bottom-left',
-		'accent_color'       => '#1a3c5e',
-		'bg_color'           => '#ffffff',
-		'text_color'         => '#333333',
-		'logo_url'           => '',
-		'cookie_duration'    => 365,
-		'iubenda_public_key' => '',
-		'iubenda_policy_id'  => '',
+		'enabled'              => 1,
+		'display_style'        => 'panel',
+		'body_text'            => '',
+		'accept_label'         => 'Accept all',
+		'reject_label'         => 'Reject all',
+		'learn_more_label'     => 'Learn More',
+		'position'             => 'bottom-left',
+		'accent_color'         => '#1a3c5e',
+		'bg_color'             => '#ffffff',
+		'text_color'           => '#333333',
+		'logo_url'             => '',
+		'cookie_duration'      => 365,
+		'iubenda_public_key'   => '',
+		'iubenda_policy_id'    => '',
+		'send_google_consent'  => 1,
+		'send_clarity_consent' => 1,
+		'clarity_source'       => '',
+		'send_matomo_consent'  => 1,
 	);
 	return wp_parse_args( get_option( 'lookit_cc_options', array() ), $defaults );
 }
@@ -264,7 +306,7 @@ function lookit_cc_settings_page() {
 	}
 	?>
 	<div class="wrap">
-		<h1>🍪 Lookit Cookie Consent <span style="font-size:13px;color:#888;font-weight:400;">v3.2.0</span></h1>
+		<h1>🍪 Lookit Cookie Consent <span style="font-size:13px;color:#888;font-weight:400;">v<?php echo esc_html( LOOKIT_CC_VERSION ); ?></span></h1>
 
 		<?php if ( $is_first_run ) : ?>
 		<div style="background:#fff3cd;border-left:4px solid #ffc107;padding:16px 20px;margin-bottom:24px;border-radius:4px;">
@@ -403,6 +445,40 @@ function lookit_cc_settings_page() {
 				</tr>
 
 			</table>
+
+			<h2><?php esc_html_e( 'Consent signals', 'lookit-cookie-consent' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Tell analytics and ad tools what each visitor chose. Signals are sent in the visitor\'s browser only; no extra data is collected or sent to Lookit.', 'lookit-cookie-consent' ); ?></p>
+			<input type="hidden" name="lookit_cc_options[signals_form]" value="1">
+			<table class="form-table" role="presentation">
+				<tr>
+					<th><?php esc_html_e( 'Google Consent Mode v2', 'lookit-cookie-consent' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="lookit_cc_options[send_google_consent]" value="1" <?php checked( $opts['send_google_consent'], 1 ); ?>> <?php esc_html_e( 'Send Google Consent Mode v2 signals', 'lookit-cookie-consent' ); ?></label>
+						<p class="description"><?php esc_html_e( 'Sets consent to "denied" by default, then updates it when the visitor chooses. GA4 and Google Ads tags, including those in Google Tag Manager, honor this automatically. Safe to leave on: it has no effect if this site does not use Google tags.', 'lookit-cookie-consent' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th><?php esc_html_e( 'Microsoft Clarity', 'lookit-cookie-consent' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="lookit_cc_options[send_clarity_consent]" value="1" <?php checked( $opts['send_clarity_consent'], 1 ); ?>> <?php esc_html_e( 'Send Microsoft Clarity consent signals', 'lookit-cookie-consent' ); ?></label>
+						<p class="description"><?php esc_html_e( 'Uses the Clarity Consent API v2. In Clarity, set Settings, Setup, Cookies to Off (Consent Mode) so Clarity waits for this signal. Safe to leave on: it has no effect if this site does not use Clarity.', 'lookit-cookie-consent' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th><label for="lookit_cc_clarity_source"><?php esc_html_e( 'Clarity CMP source ID', 'lookit-cookie-consent' ); ?></label></th>
+					<td>
+						<input id="lookit_cc_clarity_source" type="text" name="lookit_cc_options[clarity_source]" value="<?php echo esc_attr( $opts['clarity_source'] ); ?>" class="regular-text">
+						<p class="description"><?php esc_html_e( 'Optional. Leave blank unless Microsoft has issued a CMP source ID for this plugin.', 'lookit-cookie-consent' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th><?php esc_html_e( 'Matomo', 'lookit-cookie-consent' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="lookit_cc_options[send_matomo_consent]" value="1" <?php checked( $opts['send_matomo_consent'], 1 ); ?>> <?php esc_html_e( 'Send Matomo cookie consent signals', 'lookit-cookie-consent' ); ?></label>
+						<p class="description"><?php esc_html_e( 'Matomo keeps counting visits without cookies until the visitor allows measurement, then uses cookies. Works with the standard Matomo tracking code (_paq); no change is needed in Matomo. Safe to leave on: it has no effect if this site does not use Matomo.', 'lookit-cookie-consent' ); ?></p>
+					</td>
+				</tr>
+			</table>
 			<?php submit_button( 'Save Settings' ); ?>
 		</form>
 
@@ -456,6 +532,11 @@ function lookit_cc_settings_page() {
 					<td style="padding:8px 12px;border:1px solid #ddd;">File Optimization &rarr; JavaScript Files</td>
 					<td style="padding:8px 12px;border:1px solid #ddd;"><code>lookit-cc-script</code></td>
 				</tr>
+				<tr>
+					<td style="padding:8px 12px;border:1px solid #ddd;">Delay JavaScript execution &rarr; Excluded</td>
+					<td style="padding:8px 12px;border:1px solid #ddd;">File Optimization &rarr; JavaScript Files</td>
+					<td style="padding:8px 12px;border:1px solid #ddd;"><code>lookit-cc-consent-default</code><br><code>lookitCCSignals</code></td>
+				</tr>
 			</tbody>
 		</table>
 		<p style="color:#555;font-size:12px;">After adding these, click <strong>Save Changes</strong> in WP Rocket then <strong>Clear and Preload</strong> cache.<br><strong>Note v3.1+:</strong> Also add <code>.lookit-tab</code>, <code>.lookit-panel</code>, <code>.lookit-toggle</code>, <code>.lookit-purpose</code> to the CSS safelist.</p>
@@ -485,6 +566,159 @@ function lookit_cc_settings_page() {
 }
 
 /* ── Frontend output ─────────────────────────────────────────────── */
+
+/*
+ * ── Consent signals (v3.3.0) ─────────────────────────────────────
+ * Prints a small inline script as early as possible in <head> that:
+ *   1. Defines the gtag(), clarity() and Matomo _paq queue stubs if they
+ *      don't exist yet.
+ *   2. Sets the default consent state (all denied, or the visitor's saved
+ *      choice if they already chose), before any analytics/ad tag runs.
+ *   3. Exposes window.lookitCCSignals.update(prefs) so the popup can send
+ *      the new choice to Google, Clarity and Matomo when the visitor clicks a button.
+ * Everything happens in the browser, so it works with full-page caching.
+ */
+add_action( 'wp_head', 'lookit_cc_consent_default_script', 1 );
+function lookit_cc_consent_default_script() {
+	$opts = lookit_cc_get_options();
+	if ( empty( $opts['enabled'] ) ) {
+		return;
+	}
+	$config = array(
+		'gcm'         => ! empty( $opts['send_google_consent'] ),
+		'clarity'     => ! empty( $opts['send_clarity_consent'] ),
+		'source'      => (string) $opts['clarity_source'],
+		'matomo'      => ! empty( $opts['send_matomo_consent'] ),
+		// Matomo remembers consent for as long as the Lookit consent cookie lasts.
+		'matomoHours' => max( 1, absint( $opts['cookie_duration'] ) ) * 24,
+	);
+	if ( ! $config['gcm'] && ! $config['clarity'] && ! $config['matomo'] ) {
+		return;
+	}
+
+	$js = 'window.lookitCCConfig = ' . wp_json_encode( $config ) . ';' . "\n" . lookit_cc_consent_signals_js();
+
+	wp_print_inline_script_tag(
+		$js,
+		array(
+			'id'                      => 'lookit-cc-consent-default',
+			// Keep caching/optimisation plugins from deferring or delaying this script.
+			'data-cfasync'            => 'false',
+			'data-no-optimize'        => '1',
+			'data-no-defer'           => '1',
+			'data-no-minify'          => '1',
+			'data-pagespeed-no-defer' => true,
+			'nowprocket'              => true,
+		)
+	);
+}
+
+/**
+ * Browser-side consent signal logic. Static string: no user input is printed.
+ *
+ * Purpose mapping (see spec section 4):
+ *   measurement                       -> analytics_storage / Clarity analytics_Storage / Matomo cookie consent
+ *   marketing OR targeted_advertising -> ad_storage, ad_user_data, ad_personalization / Clarity ad_Storage
+ *   functionality                     -> functionality_storage
+ *   experience                        -> personalization_storage
+ *   (always)                          -> security_storage: granted
+ */
+function lookit_cc_consent_signals_js() {
+	return <<<'JS'
+(function (w, d) {
+	var cfg = w.lookitCCConfig || {};
+	var PREFS_KEY = 'lookit_cc_prefs';
+
+	function state(on) { return on ? 'granted' : 'denied'; }
+
+	/* Turn Lookit purpose toggles into Google Consent Mode v2 values. */
+	function toSignals(prefs) {
+		prefs = prefs || {};
+		var ads = !!(prefs.marketing || prefs.targeted_advertising);
+		return {
+			analytics_storage: state(!!prefs.measurement),
+			ad_storage: state(ads),
+			ad_user_data: state(ads),
+			ad_personalization: state(ads),
+			functionality_storage: state(!!prefs.functionality),
+			personalization_storage: state(!!prefs.experience),
+			security_storage: 'granted'
+		};
+	}
+
+	/* Saved choice for returning visitors: needs the consent cookie; uses
+	   the granular prefs from localStorage when present. */
+	function savedPrefs() {
+		var m = d.cookie.match(/(?:^|; )lookit_cc_consent=([^;]*)/);
+		if (!m) { return null; }
+		var prefs = null;
+		try { prefs = JSON.parse(w.localStorage.getItem(PREFS_KEY)); } catch (e) {}
+		if (prefs && typeof prefs === 'object') { return prefs; }
+		var all = decodeURIComponent(m[1]) === 'accepted';
+		return { functionality: all, experience: all, measurement: all, marketing: all, targeted_advertising: all };
+	}
+
+	function sendClarity(signals) {
+		if (!cfg.clarity || typeof w.clarity !== 'function') { return; }
+		var payload = { ad_Storage: signals.ad_storage, analytics_Storage: signals.analytics_storage };
+		if (cfg.source) { payload.source = cfg.source; }
+		w.clarity('consentv2', payload);
+	}
+
+	/* Matomo cookie consent: Matomo keeps tracking without cookies until
+	   measurement is granted. remember/forget are used (not set) so the
+	   choice also holds if the site's own Matomo code calls
+	   requireCookieConsent again. */
+	function sendMatomo(signals, isUpdate) {
+		if (!cfg.matomo) { return; }
+		w._paq = w._paq || [];
+		if (signals.analytics_storage === 'granted') {
+			w._paq.push(['rememberCookieConsentGiven', cfg.matomoHours || 8760]);
+		} else if (isUpdate) {
+			w._paq.push(['forgetCookieConsentGiven']);
+		}
+	}
+
+	/* Queue stubs, so calls made before the real tags load aren't lost. */
+	if (cfg.gcm) {
+		w.dataLayer = w.dataLayer || [];
+		if (typeof w.gtag !== 'function') { w.gtag = function () { w.dataLayer.push(arguments); }; }
+	}
+	if (cfg.clarity) {
+		w.clarity = w.clarity || function () { (w.clarity.q = w.clarity.q || []).push(arguments); };
+	}
+	if (cfg.matomo) {
+		/* Must reach the Matomo queue before its trackPageView call. */
+		w._paq = w._paq || [];
+		w._paq.push(['requireCookieConsent']);
+	}
+
+	/* Default state: the saved choice, or everything denied. */
+	var saved = savedPrefs();
+	var defaults = toSignals(saved);
+	if (cfg.gcm) {
+		var gcmDefault = {};
+		for (var k in defaults) { if (Object.prototype.hasOwnProperty.call(defaults, k)) { gcmDefault[k] = defaults[k]; } }
+		if (!saved) { gcmDefault.wait_for_update = 500; }
+		w.gtag('consent', 'default', gcmDefault);
+	}
+	sendClarity(defaults);
+	sendMatomo(defaults, false);
+
+	w.lookitCCSignals = {
+		toSignals: toSignals,
+		/* Called by the popup on every choice (Accept, Reject, Save, Escape, withdrawal). */
+		update: function (prefs) {
+			var signals = toSignals(prefs);
+			if (cfg.gcm && typeof w.gtag === 'function') { w.gtag('consent', 'update', signals); }
+			sendClarity(signals);
+			sendMatomo(signals, true);
+			return signals;
+		}
+	};
+})(window, document);
+JS;
+}
 
 /* Output critical CSS in <head> so WP Rocket Remove Unused CSS cannot strip it */
 add_action( 'wp_head', 'lookit_cc_head_styles', 99 );
@@ -1013,6 +1247,7 @@ function lookit_cc_output() {
 	(function () {
 		var COOKIE_NAME = 'lookit_cc_consent';
 		var PREFS_KEY   = 'lookit_cc_prefs';
+		var PENDING_KEY = 'lookit_cc_pending';
 		var DURATION    = <?php echo (int) $duration; ?>;
 		var AJAX_URL    = '<?php echo esc_js( $ajax_url ); ?>';
 		var NONCE       = '<?php echo esc_js( $nonce ); ?>';
@@ -1077,21 +1312,37 @@ function lookit_cc_output() {
 			} catch(e) {}
 		}
 
-		function setButtonsLoading(loading) {
-			popup.querySelectorAll('.lookit-cc-btn').forEach(function(btn) { btn.disabled = loading; });
+		/*
+		 * ── v3.3.0: send the choice to Google Consent Mode, Clarity + Matomo ──
+		 * Runs on every choice path (Accept, Reject, Save, Escape, and a later
+		 * change of mind), before the iubenda AJAX call. Sending the full state
+		 * each time means a change from granted to denied is a withdrawal.
+		 * Also fires a "lookit_cc_consent" DOM event on document so other code
+		 * can listen: document.addEventListener('lookit_cc_consent', fn)
+		 * with event.detail = { accepted: bool, preferences: {...} }.
+		 */
+		function applyConsentSignals(accepted, preferences) {
+			try {
+				if (window.lookitCCSignals && typeof window.lookitCCSignals.update === 'function') {
+					window.lookitCCSignals.update(preferences);
+				}
+			} catch(e) {}
+			try {
+				document.dispatchEvent(new CustomEvent('lookit_cc_consent', {
+					detail: { accepted: !!accepted, preferences: preferences }
+				}));
+			} catch(e) {}
 		}
 
 		/*
 		 * ── Record consent to iubenda API via WP AJAX ──
 		 * preferences object contains granular purpose values.
 		 * accepted = true/false for the overall consent flag.
+		 * v3.3.0: if the record fails (network, expired nonce on a cached
+		 * page, rate limit), it is kept in localStorage and retried on the
+		 * next page load, up to 3 times.
 		 */
-		function recordConsent(accepted, preferences) {
-			setButtonsLoading(true);
-
-			/* Save prefs locally */
-			try { localStorage.setItem(PREFS_KEY, JSON.stringify(preferences)); } catch(e) {}
-
+		function sendRecord(accepted, preferences, tries) {
 			var formData = new FormData();
 			formData.append('action',      'lookit_cc_record');
 			formData.append('nonce',       NONCE);
@@ -1099,15 +1350,47 @@ function lookit_cc_output() {
 			formData.append('subject_id',  getSubjectId());
 			formData.append('preferences', JSON.stringify(preferences));
 
-			fetch(AJAX_URL, { method: 'POST', body: formData })
+			return fetch(AJAX_URL, { method: 'POST', body: formData, credentials: 'same-origin' })
 				.then(function(r) { return r.json(); })
 				.then(function(data) {
-					if (!data.success) throw new Error('Consent was not recorded');
-					setCookie(COOKIE_NAME, accepted ? 'accepted' : 'rejected', DURATION);
-					hide();
+					if (!data || !data.success) throw new Error('Consent was not recorded');
+					try { localStorage.removeItem(PENDING_KEY); } catch(e) {}
 				})
-				.catch(function() {})
-				.finally(function() { setButtonsLoading(false); });
+				.catch(function() {
+					try {
+						localStorage.setItem(PENDING_KEY, JSON.stringify({ accepted: !!accepted, preferences: preferences, tries: tries || 0 }));
+					} catch(e) {}
+				});
+		}
+
+		/*
+		 * v3.3.0: the visitor's choice is saved and applied immediately,
+		 * then recorded to iubenda in the background. Before, the choice was
+		 * only saved after iubenda confirmed the record, so a failed call left
+		 * the visitor un-remembered (banner again, tools back to no consent).
+		 */
+		function recordConsent(accepted, preferences) {
+			/* Save prefs locally */
+			try { localStorage.setItem(PREFS_KEY, JSON.stringify(preferences)); } catch(e) {}
+			setCookie(COOKIE_NAME, accepted ? 'accepted' : 'rejected', DURATION);
+
+			applyConsentSignals(accepted, preferences);
+			hide();
+
+			sendRecord(accepted, preferences, 0);
+		}
+
+		/* Retry a consent record that failed on an earlier page. */
+		function retryPendingRecord() {
+			var pending = null;
+			try { pending = JSON.parse(localStorage.getItem(PENDING_KEY)); } catch(e) {}
+			if (!pending || typeof pending !== 'object') return;
+			var tries = (parseInt(pending.tries, 10) || 0) + 1;
+			if (tries > 3) {
+				try { localStorage.removeItem(PENDING_KEY); } catch(e) {}
+				return;
+			}
+			sendRecord(!!pending.accepted, pending.preferences || {}, tries);
 		}
 
 		/* Accept all — turn all toggles on */
@@ -1184,12 +1467,15 @@ function lookit_cc_output() {
 			}
 		});
 
-		window.lookitCCShow = show;
+		/* Re-opening the popup (e.g. to change a choice) shows the saved toggles. */
+		window.lookitCCShow = function() { restoreSavedPrefs(); show(); };
 
 		function init() {
 			if (!getCookie(COOKIE_NAME)) {
 				restoreSavedPrefs();
 				setTimeout(show, 800);
+			} else {
+				retryPendingRecord();
 			}
 		}
 		if (document.readyState === 'loading') {
