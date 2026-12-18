@@ -87,7 +87,12 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 	public function test_resaving_older_settings_keeps_signals_on() {
 		// Settings saved by v3.2.x have no signal keys. Re-saving them outside the
 		// settings form (e.g. the autoload migration) must not switch signals off.
-		$clean = lookit_cc_sanitize( array( 'enabled' => 1, 'cookie_duration' => 365 ) );
+		$clean = lookit_cc_sanitize(
+			array(
+				'enabled'         => 1,
+				'cookie_duration' => 365,
+			)
+		);
 		$this->assertSame( 1, $clean['send_google_consent'] );
 		$this->assertSame( 1, $clean['send_clarity_consent'] );
 		$this->assertSame( 1, $clean['send_matomo_consent'] );
