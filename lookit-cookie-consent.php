@@ -81,10 +81,18 @@ function lookit_cc_sanitize( $input ) {
 	// v2.5.0: cookie policy ID (for legal_notices reference)
 	$clean['iubenda_policy_id'] = sanitize_text_field( $input['iubenda_policy_id'] ?? '' );
 	// v3.3.0: consent signals sent to Google Consent Mode v2, Microsoft Clarity and Matomo.
-	$clean['send_google_consent']  = ! empty( $input['send_google_consent'] ) ? 1 : 0;
-	$clean['send_clarity_consent'] = ! empty( $input['send_clarity_consent'] ) ? 1 : 0;
-	$clean['clarity_source']       = lookit_cc_sanitize_clarity_source( $input['clarity_source'] ?? '' );
-	$clean['send_matomo_consent']  = ! empty( $input['send_matomo_consent'] ) ? 1 : 0;
+	// A missing checkbox means "unchecked" only when the settings form was submitted.
+	// Other saves (e.g. the autoload migration re-adding options saved by an older
+	// version) keep the stored value, or the default (on) if it was never saved.
+	$from_form = ! empty( $input['signals_form'] );
+	foreach ( array( 'send_google_consent', 'send_clarity_consent', 'send_matomo_consent' ) as $signal_key ) {
+		if ( $from_form || isset( $input[ $signal_key ] ) ) {
+			$clean[ $signal_key ] = ! empty( $input[ $signal_key ] ) ? 1 : 0;
+		} else {
+			$clean[ $signal_key ] = 1;
+		}
+	}
+	$clean['clarity_source'] = lookit_cc_sanitize_clarity_source( $input['clarity_source'] ?? '' );
 	return $clean;
 }
 
@@ -440,6 +448,7 @@ function lookit_cc_settings_page() {
 
 			<h2><?php esc_html_e( 'Consent signals', 'lookit-cookie-consent' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Tell analytics and ad tools what each visitor chose. Signals are sent in the visitor\'s browser only; no extra data is collected or sent to Lookit.', 'lookit-cookie-consent' ); ?></p>
+			<input type="hidden" name="lookit_cc_options[signals_form]" value="1">
 			<table class="form-table" role="presentation">
 				<tr>
 					<th><?php esc_html_e( 'Google Consent Mode v2', 'lookit-cookie-consent' ); ?></th>

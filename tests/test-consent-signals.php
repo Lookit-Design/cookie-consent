@@ -77,11 +77,31 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 				'send_clarity_consent' => '1',
 			)
 		);
-		$off = lookit_cc_sanitize( array() );
+		$off = lookit_cc_sanitize( array( 'signals_form' => '1' ) );
 		$this->assertSame( 1, $on['send_google_consent'] );
 		$this->assertSame( 1, $on['send_clarity_consent'] );
 		$this->assertSame( 0, $off['send_google_consent'] );
 		$this->assertSame( 0, $off['send_clarity_consent'] );
+	}
+
+	public function test_resaving_older_settings_keeps_signals_on() {
+		// Settings saved by v3.2.x have no signal keys. Re-saving them outside the
+		// settings form (e.g. the autoload migration) must not switch signals off.
+		$clean = lookit_cc_sanitize( array( 'enabled' => 1, 'cookie_duration' => 365 ) );
+		$this->assertSame( 1, $clean['send_google_consent'] );
+		$this->assertSame( 1, $clean['send_clarity_consent'] );
+		$this->assertSame( 1, $clean['send_matomo_consent'] );
+		$this->assertArrayNotHasKey( 'signals_form', $clean );
+	}
+
+	public function test_autoload_migration_keeps_signals_on() {
+		delete_option( 'lookit_cc_options' );
+		add_option( 'lookit_cc_options', array( 'enabled' => 1 ), '', true );
+		lookit_cc_maybe_disable_autoload();
+		$opts = get_option( 'lookit_cc_options' );
+		$this->assertSame( 1, $opts['send_google_consent'] );
+		$this->assertSame( 1, $opts['send_clarity_consent'] );
+		$this->assertSame( 1, $opts['send_matomo_consent'] );
 	}
 
 	public function test_default_script_requires_matomo_cookie_consent() {
@@ -109,7 +129,7 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 
 	public function test_sanitize_matomo_checkbox() {
 		$on  = lookit_cc_sanitize( array( 'send_matomo_consent' => '1' ) );
-		$off = lookit_cc_sanitize( array() );
+		$off = lookit_cc_sanitize( array( 'signals_form' => '1' ) );
 		$this->assertSame( 1, $on['send_matomo_consent'] );
 		$this->assertSame( 0, $off['send_matomo_consent'] );
 	}

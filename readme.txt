@@ -57,6 +57,7 @@ This plugin connects to the iubenda Consent Database API (https://www.iubenda.co
 * Matomo cookie consent (on by default): Matomo tracks without cookies until the visitor allows measurement, then remembers consent for the plugin's cookie duration; withdrawing consent removes Matomo's cookies.
 * The settings screen now shows the current plugin version.
 * Tested up to WordPress 7.2.
+* Upgrading from an older version keeps the consent signals on. Before this fix, the one-time settings migration re-saved older settings without the new signal keys, which switched all three signals off.
 * Includes the v3.2.3 WP Rocket fix, which was released as a zip but never added to GitHub: the popup's inline style blocks (lookit-cc-critical, lookit-cc-styles) are excluded from WP Rocket "Remove Unused CSS" via the rocket_rucss_inline_atts_exclusions filter, so the popup no longer renders unstyled in the footer.
 
 = 3.2.2 =
