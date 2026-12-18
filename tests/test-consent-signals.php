@@ -100,10 +100,23 @@ class Test_Lookit_Cookie_Consent_Signals extends WP_UnitTestCase {
 	}
 
 	public function test_autoload_migration_keeps_signals_on() {
+		// Old settings, still autoloaded, saved before the sanitize callback existed.
 		delete_option( 'lookit_cc_options' );
 		add_option( 'lookit_cc_options', array( 'enabled' => 1 ), '', true );
+
+		// Same order as the plugin's admin_init: register the setting, then migrate.
+		register_setting(
+			'lookit_cc_settings',
+			'lookit_cc_options',
+			array(
+				'sanitize_callback' => 'lookit_cc_sanitize',
+				'autoload'          => false,
+			)
+		);
 		lookit_cc_maybe_disable_autoload();
 		$opts = get_option( 'lookit_cc_options' );
+		unregister_setting( 'lookit_cc_settings', 'lookit_cc_options' );
+
 		$this->assertSame( 1, $opts['send_google_consent'] );
 		$this->assertSame( 1, $opts['send_clarity_consent'] );
 		$this->assertSame( 1, $opts['send_matomo_consent'] );
